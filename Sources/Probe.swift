@@ -1,6 +1,36 @@
 import Foundation
-import IOKit
 import Darwin
+
+// ---- IOKit C API (declared via @_silgen_name; iOS Swift has no IOKit module) ----
+
+@_silgen_name("IOServiceMatching")
+func IOServiceMatching(_ name: UnsafePointer<CChar>) -> CFMutableDictionary?
+
+@_silgen_name("IOServiceGetMatchingServices")
+func IOServiceGetMatchingServices(_ masterPort: mach_port_t, _ matching: CFDictionary?, _ existing: UnsafeMutablePointer<io_iterator_t>) -> kern_return_t
+
+@_silgen_name("IOIteratorNext")
+func IOIteratorNext(_ iterator: io_iterator_t) -> io_object_t
+
+@_silgen_name("IOObjectRelease")
+func IOObjectRelease(_ object: io_object_t) -> kern_return_t
+
+@_silgen_name("IOServiceOpen")
+func IOServiceOpen(_ service: io_service_t, _ owningTask: task_port_t, _ type: UInt32, _ connection: UnsafeMutablePointer<io_connect_t>) -> kern_return_t
+
+@_silgen_name("IOServiceClose")
+func IOServiceClose(_ connect: io_connect_t) -> kern_return_t
+
+@_silgen_name("IOConnectCallStructMethod")
+func IOConnectCallStructMethod(_ connection: mach_port_t, _ selector: UInt32, _ inputStruct: UnsafeRawPointer?, _ inputStructCnt: Int, _ outputStruct: UnsafeMutableRawPointer?, _ outputStructCnt: UnsafeMutablePointer<Int>?) -> kern_return_t
+
+@_silgen_name("IOObjectGetClass")
+func IOObjectGetClass(_ object: io_object_t, _ className: UnsafeMutablePointer<CChar>?) -> kern_return_t
+
+@_silgen_name("IORegistryEntryGetName")
+func IORegistryEntryGetName(_ entry: io_registry_entry_t, _ name: UnsafeMutablePointer<CChar>?) -> kern_return_t
+
+// ------------------------------------------------------------------------------
 
 final class Probe: ObservableObject {
     @Published var logs: [String] = []
