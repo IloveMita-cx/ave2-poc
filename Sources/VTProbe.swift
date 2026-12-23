@@ -30,13 +30,16 @@ final class VTProbe {
         }
 
         // 3) create session (hardware HEVC)
-        let spec: [String: Any] = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: true]
+        var spec: CFDictionary?
+        if #available(iOS 17.4, *) {
+            spec = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: true] as CFDictionary
+        }
         var session: VTCompressionSession?
         let st2 = VTCompressionSessionCreate(
             allocator: kCFAllocatorDefault, width: 320, height: 240,
-            codecType: kCMVideoCodecType_HEVC, encoderSpecification: spec as CFDictionary,
-            imageBufferAttributes: nil, compressedVideoOutputBufferCallback: nil,
-            outputCallback: nil, compressionSessionOut: &session)
+            codecType: kCMVideoCodecType_HEVC, encoderSpecification: spec,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            refcon: nil, compressionSessionOut: &session)
         log("VTCompressionSessionCreate status=\(st2)")
         guard st2 == 0, let sess = session else { log("session create failed"); return }
 
