@@ -39,7 +39,7 @@ final class VTProbe {
             allocator: kCFAllocatorDefault, width: 320, height: 240,
             codecType: kCMVideoCodecType_HEVC, encoderSpecification: spec,
             imageBufferAttributes: nil, compressedDataAllocator: nil,
-            refcon: nil, compressionSessionOut: &session)
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
         log("VTCompressionSessionCreate status=\(st2)")
         guard st2 == 0, let sess = session else { log("session create failed"); return }
 
