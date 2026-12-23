@@ -11,7 +11,7 @@ typealias io_registry_entry_t = mach_port_t
 // ---- IOKit C API (declared via @_silgen_name; iOS Swift has no IOKit module) ----
 
 @_silgen_name("IOServiceMatching")
-func IOServiceMatching(_ name: UnsafePointer<CChar>) -> CFMutableDictionary?
+func IOServiceMatching(_ name: UnsafePointer<CChar>) -> Unmanaged<CFMutableDictionary>?
 
 @_silgen_name("IOServiceGetMatchingServices")
 func IOServiceGetMatchingServices(_ masterPort: mach_port_t, _ matching: CFDictionary?, _ existing: UnsafeMutablePointer<io_iterator_t>) -> kern_return_t
@@ -44,6 +44,8 @@ final class Probe: ObservableObject {
 
     func log(_ s: String) { logs.append(s) }
 
+    private func hex(_ v: Int32) -> String { String(format: "0x%x", UInt32(bitPattern: v)) }
+
     private func className(_ obj: io_object_t) -> String {
         var buf = [CChar](repeating: 0, count: 128)
         IOObjectGetClass(obj, &buf)
@@ -60,40 +62,27 @@ final class Probe: ObservableObject {
         logs.removeAll()
         log("=== AVE2 probe ===")
 
-        var iter: io_iterator_t = 0
-        let krAll = IOServiceGetMatchingServices(0, nil, &iter)
-        log(String(format: "all services: kr=0x%x", UInt32(bitPattern: krAll)))
-        if krAll == KERN_SUCCESS {
-            var n = 0
-            var svc = IOIteratorNext(iter)
-            while svc != 0 && n < 2000 {
-                let cls = className(svc)
-                let nm = regName(svc)
-                if cls.contains("AVE") || nm.contains("ave") || nm.contains("AVE") {
-                    log("svc name=\(nm) class=\(cls)")
-                    probe(svc)
-                }
-                IOObjectRelease(svc)
-                svc = IOIteratorNext(iter)
-                n += 1
+        for cls in ["AppleAVE2Driver", "AppleAVE2", "ave2"] {
+            let um = IOServiceMatching(cls)
+            guard let um = um else {
+                log("IOServiceMatching(\(cls)) -> nil")
+                continue
             }
-            IOObjectRelease(iter)
-        } else {
-            for cls in ["AppleAVE2Driver", "AppleAVE2", "ave2"] {
-                let m = IOServiceMatching(cls)
-                var it2: io_iterator_t = 0
-                let r = IOServiceGetMatchingServices(0, m, &it2)
-                log("match \(cls): kr=0x\(String(UInt32(bitPattern: r), radix: 16))")
-                if r == KERN_SUCCESS {
-                    var s2 = IOIteratorNext(it2)
-                    while s2 != 0 {
-                        log("  svc name=\(regName(s2)) class=\(className(s2))")
-                        probe(s2)
-                        IOObjectRelease(s2)
-                        s2 = IOIteratorNext(it2)
-                    }
-                    IOObjectRelease(it2)
+            // IOServiceGetMatchingServices consumes the matching dictionary:
+            // takeUnretainedValue => ARC will NOT release it again.
+            let m = um.takeUnretainedValue()
+            var it: io_iterator_t = 0
+            let r = IOServiceGetMatchingServices(0, m, &it)
+            log("match \(cls): kr=\(hex(r))")
+            if r == KERN_SUCCESS {
+                var svc = IOIteratorNext(it)
+                while svc != 0 {
+                    log("  svc name=\(regName(svc)) class=\(className(svc))")
+                    probe(svc)
+                    IOObjectRelease(svc)
+                    svc = IOIteratorNext(it)
                 }
+                IOObjectRelease(it)
             }
         }
         log("=== done ===")
@@ -103,7 +92,7 @@ final class Probe: ObservableObject {
         for t in UInt32(1)...UInt32(5) {
             var conn: io_connect_t = 0
             let r = IOServiceOpen(svc, mach_task_self_, t, &conn)
-            log(String(format: "  IOServiceOpen(type=%u) -> 0x%x", t, UInt32(bitPattern: r)))
+            log("  IOServiceOpen(type=\(t)) -> \(hex(r))")
             if r == KERN_SUCCESS {
                 callSelectors(conn)
                 IOServiceClose(conn)
@@ -127,8 +116,7 @@ final class Probe: ObservableObject {
                     IOConnectCallStructMethod(conn, sel, inRaw.baseAddress, inSize, outRaw.baseAddress, &outSizeVar)
                 }
             }
-            log(String(format: "  sel %u (in=0x%x out=0x%x) -> 0x%x outSize=%d",
-                       sel, inSize, outSize, UInt32(bitPattern: kr), outSizeVar))
+            log("  sel \(sel) (in=0x\(String(inSize, radix: 16)) out=0x\(String(outSize, radix: 16))) -> \(hex(kr)) outSize=\(outSizeVar)")
         }
     }
 }
