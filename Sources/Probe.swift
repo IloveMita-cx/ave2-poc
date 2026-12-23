@@ -1,6 +1,13 @@
 import Foundation
 import Darwin
 
+// IOKit typedefs (all mach_port_t)
+typealias io_object_t = mach_port_t
+typealias io_service_t = mach_port_t
+typealias io_connect_t = mach_port_t
+typealias io_iterator_t = mach_port_t
+typealias io_registry_entry_t = mach_port_t
+
 // ---- IOKit C API (declared via @_silgen_name; iOS Swift has no IOKit module) ----
 
 @_silgen_name("IOServiceMatching")
