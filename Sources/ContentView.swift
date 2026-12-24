@@ -49,6 +49,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT temporal frame-prop probe v12") {
+                bg { VTProbe.runLayerProp { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
