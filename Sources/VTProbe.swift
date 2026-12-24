@@ -742,4 +742,58 @@ final class VTProbe {
         }
         log("=== v17 done ===")
     }
+
+    // v18: MV-HEVC viewIDs + per-frame LeftRightID
+    static func runMVHEVCViews(log: @escaping (String) -> Void) {
+        log("=== v18 MVHEVC views ===")
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        for layout in 0..<2 {
+            log("--- layout \(layout) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            Self.leakedSessions.append(sess)
+            let arr01 = [NSNumber(value: 0), NSNumber(value: 1)] as CFArray
+            log("set VideoLayerIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCVideoLayerIDs" as CFString, value: arr01))")
+            log("set ViewIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCViewIDs" as CFString, value: arr01))")
+            if layout == 1 {
+                log("set LeftAndRightViewIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCLeftAndRightViewIDs" as CFString, value: arr01))")
+            }
+            log("set N=1 -> \(VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: 1)))")
+            log("set ATC -> \(VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue))")
+            _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            for i in 0..<8 {
+                let sem = DispatchSemaphore(value: 0)
+                let lr = i % 2
+                let props: [String: Any] = ["LeftRightID": NSNumber(value: lr)]
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i / 2), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: props as CFDictionary, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) LR=\(lr) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/8 lastStatus=\(lastStatus)")
+            log("combo done")
+        }
+        log("=== v18 done ===")
+    }
 }
