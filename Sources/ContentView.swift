@@ -75,6 +75,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT MVHEVC N=1 probe v17") {
+                bg { VTProbe.runMVHEVCN1 { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
@@ -89,7 +94,7 @@ struct ContentView: View {
         .onAppear {
             if !didAuto {
                 didAuto = true
-                bg { VTProbe.runMVHEVCMulti { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { VTProbe.runMVHEVCN1 { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
