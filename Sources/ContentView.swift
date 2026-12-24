@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var probe = Probe()
+    @State private var didAuto = false
 
     private func bg(_ work: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async(execute: work)
@@ -80,5 +81,11 @@ struct ContentView: View {
             }
         }
         .padding()
+        .onAppear {
+            if !didAuto {
+                didAuto = true
+                bg { VTProbe.runSliceQP { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+        }
     }
 }
