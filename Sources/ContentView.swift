@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var probe = Probe()
+    @State private var didAuto = false
 
     private func bg(_ work: @escaping () -> Void) {
         DispatchQueue.global(qos: .userInitiated).async(execute: work)
@@ -69,6 +70,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT MVHEVC multi-layerIDs v16") {
+                bg { VTProbe.runMVHEVCMulti { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
@@ -80,5 +86,11 @@ struct ContentView: View {
             }
         }
         .padding()
+        .onAppear {
+            if !didAuto {
+                didAuto = true
+                bg { VTProbe.runMVHEVCMulti { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+        }
     }
 }
