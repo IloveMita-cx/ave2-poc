@@ -796,4 +796,63 @@ final class VTProbe {
         }
         log("=== v18 done ===")
     }
+
+    // v19: multi-image encode with CMTaggedBufferGroup (enters ProcessMultiFrame)
+    static func runMultiImage(log: @escaping (String) -> Void) {
+        log("=== v19 MultiImage ===")
+        var session: VTCompressionSession?
+        let st0 = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault, width: 320, height: 240,
+            codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        log("create status=\(st0)")
+        guard st0 == 0, let sess = session else { return }
+        Self.leakedSessions.append(sess)
+        let arr = [0, 1].map { NSNumber(value: $0) } as CFArray
+        log("set VideoLayerIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCVideoLayerIDs" as CFString, value: arr))")
+        log("set ViewIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCViewIDs" as CFString, value: arr))")
+        log("set LeftRightViewIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCLeftAndRightViewIDs" as CFString, value: arr))")
+        _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt1: CVPixelBuffer?
+        var pbOpt2: CVPixelBuffer?
+        _ = CVPixelBufferCreate(kCFAllocatorDefault, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attrs as CFDictionary, &pbOpt1)
+        _ = CVPixelBufferCreate(kCFAllocatorDefault, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attrs as CFDictionary, &pbOpt2)
+        guard let pb1 = pbOpt1, let pb2 = pbOpt2 else { log("pb fail"); return }
+
+        var col1: CMTagCollection?
+        var col2: CMTagCollection?
+        let rc1 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col1)
+        let rc2 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col2)
+        log("tagCollectionCreate \(rc1) \(rc2)")
+        guard let c1 = col1, let c2 = col2 else { return }
+
+        let cols = [c1, c2] as CFArray
+        let bufs = [pb1, pb2] as CFArray
+        var group: CMTaggedBufferGroup?
+        let rg = CMTaggedBufferGroupCreate(kCFAllocatorDefault, cols, bufs, &group)
+        log("groupCreate \(rg)")
+        guard let g = group else { return }
+
+        var fired = 0
+        var lastStatus: OSStatus = -1
+        for i in 0..<4 {
+            let sem = DispatchSemaphore(value: 0)
+            let stE = VTCompressionSessionEncodeMultiImageFrame(
+                sess, taggedBuffers: g,
+                presentationTimestamp: CMTime(value: Int64(i), timescale: 30),
+                duration: CMTime(value: 1, timescale: 30),
+                frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                    lastStatus = status
+                    fired += 1
+                    sem.signal()
+                }
+            _ = sem.wait(timeout: .now() + 1)
+            if stE != 0 { log("frame \(i) MultiImage status=\(stE)"); break }
+        }
+        log("fired=\(fired)/4 lastStatus=\(lastStatus)")
+        log("=== v19 done ===")
+    }
 }
