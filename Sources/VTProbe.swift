@@ -644,4 +644,53 @@ final class VTProbe {
         }
         log("=== v15 done ===")
     }
+
+    // v16: MVHEVCVideoLayerIDs with more than 2 entries (loop index = layerID in plugin)
+    static func runMVHEVCMulti(log: @escaping (String) -> Void) {
+        log("=== v16 MVHEVC multi-layerIDs ===")
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        let combos: [(Int, [Int])] = [(1, [0, 1, 2]), (1, [0, 1, 2, 3, 4, 5]), (2, [0, 1, 2, 3]), (1, [0, 1, 2, 3])]
+        for (n, ids) in combos {
+            log("--- N=\(n) MVHEVCVideoLayerIDs=\(ids) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            Self.leakedSessions.append(sess)
+            let arr = ids.map { NSNumber(value: $0) } as CFArray
+            log("set MVHEVCVideoLayerIDs -> \(VTSessionSetProperty(sess, key: "MVHEVCVideoLayerIDs" as CFString, value: arr))")
+            log("set N=\(n) -> \(VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: n)))")
+            log("set ATC -> \(VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue))")
+            _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            for i in 0..<5 {
+                let sem = DispatchSemaphore(value: 0)
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/5 lastStatus=\(lastStatus)")
+            log("combo done")
+        }
+        log("=== v16 done ===")
+    }
 }
