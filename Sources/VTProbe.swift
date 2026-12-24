@@ -376,8 +376,7 @@ final class VTProbe {
                 if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
             }
             log("fired=\(fired)/3 lastStatus=\(lastStatus)")
-            VTCompressionSessionInvalidate(sess)
-            log("combo done (no CompleteFrames)")
+            log("combo done (session abandoned, no CompleteFrames/Invalidate)")
         }
         log("=== VT layerIDs probe v7 done ===")
     }
