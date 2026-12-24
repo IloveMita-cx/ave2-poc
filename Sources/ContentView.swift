@@ -59,6 +59,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT TemporalID probe v14") {
+                bg { VTProbe.runTemporalID { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
