@@ -525,4 +525,64 @@ final class VTProbe {
         }
         log("=== v13 done ===")
     }
+
+    // v14: the real key from ave.videoencoder: frameProperties["TemporalID"] and CV attachment "VideoLayerID"
+    static func runTemporalID(log: @escaping (String) -> Void) {
+        log("=== VT TemporalID probe v14 ===")
+        var session: VTCompressionSession?
+        let st0 = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault, width: 320, height: 240,
+            codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        log("create status=\(st0)")
+        guard st0 == 0, let sess = session else { return }
+        Self.leakedSessions.append(sess)
+        let rN = VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: 2))
+        let rA = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue)
+        _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        log("set N=2 -> \(rN) ATC -> \(rA)")
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        var pts: Int64 = 0
+        for v in [0, 1, 2, 3, 5, 7] {
+            pts += 1
+            let sem = DispatchSemaphore(value: 0)
+            var cbStatus: OSStatus = -1
+            let props = ["TemporalID": NSNumber(value: v)] as CFDictionary
+            let stE = VTCompressionSessionEncodeFrame(
+                sess, imageBuffer: pb,
+                presentationTimeStamp: CMTime(value: pts, timescale: 30),
+                duration: CMTime(value: 1, timescale: 30),
+                frameProperties: props, infoFlagsOut: nil) { status, _, _ in
+                    cbStatus = status
+                    sem.signal()
+                }
+            _ = sem.wait(timeout: .now() + 1)
+            log("frameProps TemporalID=\(v) -> stE=\(stE) cb=\(cbStatus)")
+        }
+
+        for v in [0, 1, 2, 5, 7] {
+            pts += 1
+            CVBufferSetAttachment(pb, "VideoLayerID" as CFString, NSNumber(value: v), .shouldPropagate)
+            let sem = DispatchSemaphore(value: 0)
+            var cbStatus: OSStatus = -1
+            let stE = VTCompressionSessionEncodeFrame(
+                sess, imageBuffer: pb,
+                presentationTimeStamp: CMTime(value: pts, timescale: 30),
+                duration: CMTime(value: 1, timescale: 30),
+                frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                    cbStatus = status
+                    sem.signal()
+                }
+            _ = sem.wait(timeout: .now() + 1)
+            log("attachment VideoLayerID=\(v) -> stE=\(stE) cb=\(cbStatus)")
+        }
+        log("=== v14 done ===")
+    }
 }
