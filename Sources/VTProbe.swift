@@ -327,7 +327,7 @@ final class VTProbe {
 
     // v7: VideoToolbox layer-id style properties (MV-HEVC / auxiliary layers)
     static func runLayerIDs(log: @escaping (String) -> Void) {
-        log("=== VT layerIDs probe v7 ===")
+        log("=== VT layerIDs probe v9 ===")
 
         let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
         var pbOpt: CVPixelBuffer?
@@ -335,14 +335,16 @@ final class VTProbe {
                                   kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                                   attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
 
-        let sets: [(String, [Int])] = [
-            ("MVHEVCVideoLayerIDs", [0, 1]),
-            ("MVHEVCVideoLayerIDs", [0, 2]),
-            ("HEVCAuxiliaryLayerIDs", [0, 1]),
-            ("MVHEVCViewIDs", [0, 1])
+        let groups: [[(String, [Int])]] = [
+            [("MVHEVCVideoLayerIDs", [0, 1])],
+            [("MVHEVCVideoLayerIDs", [0, 2])],
+            [("HEVCAuxiliaryLayerIDs", [0, 1])],
+            [("MVHEVCViewIDs", [0, 1])],
+            [("MVHEVCVideoLayerIDs", [0, 1]), ("MVHEVCViewIDs", [0, 1])]
         ]
-        for (key, vals) in sets {
-            log("--- \(key) = \(vals) ---")
+        for group in groups {
+            let label = group.map { "\($0.0)=\($0.1)" }.joined(separator: " + ")
+            log("--- \(label) ---")
             var session: VTCompressionSession?
             let st0 = VTCompressionSessionCreate(
                 allocator: kCFAllocatorDefault, width: 320, height: 240,
@@ -351,9 +353,11 @@ final class VTProbe {
                 outputCallback: nil, refcon: nil, compressionSessionOut: &session)
             log("create status=\(st0)")
             guard st0 == 0, let sess = session else { continue }
-            let arr = vals.map { NSNumber(value: $0) } as CFArray
-            let r = VTSessionSetProperty(sess, key: key as CFString, value: arr)
-            log("set \(key) -> \(r)")
+            for (key, vals) in group {
+                let arr = vals.map { NSNumber(value: $0) } as CFArray
+                let r = VTSessionSetProperty(sess, key: key as CFString, value: arr)
+                log("set \(key)=\(vals) -> \(r)")
+            }
 
             var fired = 0
             var lastStatus: OSStatus = -1
@@ -372,9 +376,8 @@ final class VTProbe {
                 if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
             }
             log("fired=\(fired)/3 lastStatus=\(lastStatus)")
-            VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
             VTCompressionSessionInvalidate(sess)
-            log("combo done")
+            log("combo done (no CompleteFrames)")
         }
         log("=== VT layerIDs probe v7 done ===")
     }
