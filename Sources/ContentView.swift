@@ -3,6 +3,10 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var probe = Probe()
 
+    private func bg(_ work: @escaping () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async(execute: work)
+    }
+
     var body: some View {
         VStack {
             Button("Run AVE2 probe") {
@@ -11,22 +15,22 @@ struct ContentView: View {
             .padding(.bottom, 4)
 
             Button("Run VideoToolbox probe") {
-                VTProbe.run { line in probe.log(line) }
+                bg { VTProbe.run { line in DispatchQueue.main.async { probe.log(line) } } }
             }
             .padding(.bottom, 4)
 
             Button("Run VT temporal probe (v3)") {
-                VTProbe.runTemporal { line in probe.log(line) }
+                bg { VTProbe.runTemporal { line in DispatchQueue.main.async { probe.log(line) } } }
             }
             .padding(.bottom, 4)
 
             Button("Run VT frameProps probe (v4)") {
-                VTProbe.runFrameProps { line in probe.log(line) }
+                bg { VTProbe.runFrameProps { line in DispatchQueue.main.async { probe.log(line) } } }
             }
             .padding(.bottom, 4)
 
             Button("Run VT edge probe (v5)") {
-                VTProbe.runEdge { line in probe.log(line) }
+                bg { VTProbe.runEdge { line in DispatchQueue.main.async { probe.log(line) } } }
             }
             .padding(.bottom, 8)
 
