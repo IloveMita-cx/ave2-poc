@@ -85,6 +85,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT MultiImage v19") {
+                bg { VTProbe.runMultiImage { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
@@ -99,7 +104,7 @@ struct ContentView: View {
         .onAppear {
             if !didAuto {
                 didAuto = true
-                bg { VTProbe.runMVHEVCViews { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { VTProbe.runMultiImage { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
