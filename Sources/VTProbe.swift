@@ -12,6 +12,12 @@ func CMTaggedBufferGroupCreate(_ allocator: CFAllocator?, _ cols: CFArray, _ buf
 @_silgen_name("VTCompressionSessionEncodeMultiImageFrameWithOutputHandler")
 func VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(_ session: VTCompressionSession, _ group: OpaquePointer, _ pts: CMTime, _ dur: CMTime, _ props: CFDictionary?, _ flags: UnsafeMutablePointer<VTEncodeInfoFlags>?, _ handler: @escaping @convention(block) (OSStatus, VTEncodeInfoFlags, CMSampleBuffer?) -> Void) -> OSStatus
 
+struct CMTagLite {
+    var category: UInt32
+    var dataType: UInt32
+    var value: UInt64
+}
+
 final class VTProbe {
     static var leakedSessions: [VTCompressionSession] = []
 
@@ -833,8 +839,15 @@ final class VTProbe {
 
         var col1: OpaquePointer?
         var col2: OpaquePointer?
-        let rc1 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col1)
-        let rc2 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col2)
+        // StereoView tags: category 'eyes'(0x65796573), dataType Flags(7), value 1=left, 2=right
+        var tagsL = [CMTagLite(category: 0x65796573, dataType: 7, value: 1)]
+        var tagsR = [CMTagLite(category: 0x65796573, dataType: 7, value: 2)]
+        let rc1 = tagsL.withUnsafeBufferPointer { buf in
+            CMTagCollectionCreate(kCFAllocatorDefault, UnsafeRawPointer(buf.baseAddress), 1, &col1)
+        }
+        let rc2 = tagsR.withUnsafeBufferPointer { buf in
+            CMTagCollectionCreate(kCFAllocatorDefault, UnsafeRawPointer(buf.baseAddress), 1, &col2)
+        }
         log("tagCollectionCreate \(rc1) \(rc2)")
         guard let c1 = col1, let c2 = col2 else { return }
 
