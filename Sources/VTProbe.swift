@@ -481,4 +481,48 @@ final class VTProbe {
         }
         log("=== VT temporal frame-prop probe v12 done ===")
     }
+
+    // v13: scan MVHEVCVideoLayerIDs second value
+    static func runLayerIDScan(log: @escaping (String) -> Void) {
+        log("=== VT layerID scan v13 ===")
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        for n in [3, 4, 7, 8, 16, 31, 32, 62] {
+            log("--- MVHEVCVideoLayerIDs=[0,\(n)] ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            Self.leakedSessions.append(sess)
+            let arr = [0, n].map { NSNumber(value: $0) } as CFArray
+            let r = VTSessionSetProperty(sess, key: "MVHEVCVideoLayerIDs" as CFString, value: arr)
+            log("set -> \(r)")
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            for i in 0..<3 {
+                let sem = DispatchSemaphore(value: 0)
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/3 lastStatus=\(lastStatus)")
+        }
+        log("=== v13 done ===")
+    }
 }
