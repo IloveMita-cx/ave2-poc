@@ -3,6 +3,15 @@ import VideoToolbox
 import CoreMedia
 import CoreVideo
 
+@_silgen_name("CMTagCollectionCreate")
+func CMTagCollectionCreate(_ allocator: CFAllocator?, _ tags: UnsafeRawPointer?, _ tagCount: Int, _ out: UnsafeMutablePointer<OpaquePointer?>) -> OSStatus
+
+@_silgen_name("CMTaggedBufferGroupCreate")
+func CMTaggedBufferGroupCreate(_ allocator: CFAllocator?, _ cols: CFArray, _ bufs: CFArray, _ out: UnsafeMutablePointer<OpaquePointer?>) -> OSStatus
+
+@_silgen_name("VTCompressionSessionEncodeMultiImageFrameWithOutputHandler")
+func VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(_ session: VTCompressionSession, _ group: OpaquePointer, _ pts: CMTime, _ dur: CMTime, _ props: CFDictionary?, _ flags: UnsafeMutablePointer<VTEncodeInfoFlags>?, _ handler: @escaping @convention(block) (OSStatus, VTEncodeInfoFlags, CMSampleBuffer?) -> Void) -> OSStatus
+
 final class VTProbe {
     static var leakedSessions: [VTCompressionSession] = []
 
@@ -822,16 +831,20 @@ final class VTProbe {
         _ = CVPixelBufferCreate(kCFAllocatorDefault, 320, 240, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attrs as CFDictionary, &pbOpt2)
         guard let pb1 = pbOpt1, let pb2 = pbOpt2 else { log("pb fail"); return }
 
-        var col1: CMTagCollection?
-        var col2: CMTagCollection?
+        var col1: OpaquePointer?
+        var col2: OpaquePointer?
         let rc1 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col1)
         let rc2 = CMTagCollectionCreate(kCFAllocatorDefault, nil, 0, &col2)
         log("tagCollectionCreate \(rc1) \(rc2)")
         guard let c1 = col1, let c2 = col2 else { return }
 
-        let cols = [c1, c2] as CFArray
-        let bufs = [pb1, pb2] as CFArray
-        var group: CMTaggedBufferGroup?
+        let cols = CFArrayCreateMutable(kCFAllocatorDefault, 2, nil)!
+        CFArrayAppendValue(cols, UnsafeRawPointer(c1))
+        CFArrayAppendValue(cols, UnsafeRawPointer(c2))
+        let bufs = CFArrayCreateMutable(kCFAllocatorDefault, 2, nil)!
+        CFArrayAppendValue(bufs, Unmanaged.passUnretained(pb1).toOpaque())
+        CFArrayAppendValue(bufs, Unmanaged.passUnretained(pb2).toOpaque())
+        var group: OpaquePointer?
         let rg = CMTaggedBufferGroupCreate(kCFAllocatorDefault, cols, bufs, &group)
         log("groupCreate \(rg)")
         guard let g = group else { return }
@@ -840,11 +853,11 @@ final class VTProbe {
         var lastStatus: OSStatus = -1
         for i in 0..<4 {
             let sem = DispatchSemaphore(value: 0)
-            let stE = VTCompressionSessionEncodeMultiImageFrame(
-                sess, taggedBuffers: g,
-                presentationTimestamp: CMTime(value: Int64(i), timescale: 30),
-                duration: CMTime(value: 1, timescale: 30),
-                frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+            let stE = VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(
+                sess, g,
+                CMTime(value: Int64(i), timescale: 30),
+                CMTime(value: 1, timescale: 30),
+                nil, nil) { status, _, _ in
                     lastStatus = status
                     fired += 1
                     sem.signal()
