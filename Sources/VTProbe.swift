@@ -4,6 +4,8 @@ import CoreMedia
 import CoreVideo
 
 final class VTProbe {
+    static var leakedSessions: [VTCompressionSession] = []
+
     static func run(log: @escaping (String) -> Void) {
         log("=== VT probe ===")
 
@@ -353,6 +355,7 @@ final class VTProbe {
                 outputCallback: nil, refcon: nil, compressionSessionOut: &session)
             log("create status=\(st0)")
             guard st0 == 0, let sess = session else { continue }
+            Self.leakedSessions.append(sess)
             for (key, vals) in group {
                 let arr = vals.map { NSNumber(value: $0) } as CFArray
                 let r = VTSessionSetProperty(sess, key: key as CFString, value: arr)
