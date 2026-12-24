@@ -260,4 +260,68 @@ final class VTProbe {
         }
         log("=== VT edge probe done ===")
     }
+
+    // v6: ATC without NumberOfTemporalLayers / TemporalIDNestingFlag combos
+    static func runEdge2(log: @escaping (String) -> Void) {
+        log("=== VT edge probe v6 ===")
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        let combos: [(Int?, Bool, Bool?)] = [
+            (nil, true, nil),
+            (2, true, true),
+            (2, true, false),
+            (nil, true, false),
+            (2, false, true)
+        ]
+        for (nOpt, atc, nestOpt) in combos {
+            let nStr = nOpt.map { String($0) } ?? "unset"
+            let nestStr = nestOpt.map { String($0) } ?? "unset"
+            log("--- N=\(nStr) ATC=\(atc) Nest=\(nestStr) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            if let n = nOpt {
+                log("set N=\(n) -> \(VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: n)))")
+            } else {
+                log("N unset")
+            }
+            log("set ATC=\(atc) -> \(VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: atc ? kCFBooleanTrue : kCFBooleanFalse))")
+            if let nest = nestOpt {
+                log("set Nest=\(nest) -> \(VTSessionSetProperty(sess, key: "TemporalIDNestingFlag" as CFString, value: nest ? kCFBooleanTrue : kCFBooleanFalse))")
+            }
+            _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            for i in 0..<5 {
+                let sem = DispatchSemaphore(value: 0)
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/5 lastStatus=\(lastStatus)")
+            VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(sess)
+            log("combo done")
+        }
+        log("=== VT edge probe v6 done ===")
+    }
 }
