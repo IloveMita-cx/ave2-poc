@@ -42,7 +42,22 @@ func IORegistryEntryGetName(_ entry: io_registry_entry_t, _ name: UnsafeMutableP
 final class Probe: ObservableObject {
     @Published var logs: [String] = []
 
-    func log(_ s: String) { logs.append(s) }
+    func log(_ s: String) {
+        logs.append(s)
+        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+            let url = dir.appendingPathComponent("probe.log")
+            if let data = (s + "\n").data(using: .utf8) {
+                if FileManager.default.fileExists(atPath: url.path),
+                   let h = try? FileHandle(forWritingTo: url) {
+                    h.seekToEndOfFile()
+                    h.write(data)
+                    try? h.close()
+                } else {
+                    try? data.write(to: url)
+                }
+            }
+        }
+    }
 
     private func hex(_ v: Int32) -> String { String(format: "0x%x", UInt32(bitPattern: v)) }
 
