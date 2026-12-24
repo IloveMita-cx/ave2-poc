@@ -338,11 +338,10 @@ final class VTProbe {
                                   attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
 
         let groups: [[(String, [Int])]] = [
-            [("MVHEVCVideoLayerIDs", [0, 1])],
-            [("MVHEVCVideoLayerIDs", [0, 2])],
-            [("HEVCAuxiliaryLayerIDs", [0, 1])],
-            [("MVHEVCViewIDs", [0, 1])],
-            [("MVHEVCVideoLayerIDs", [0, 1]), ("MVHEVCViewIDs", [0, 1])]
+            [("MVHEVCViewIDs", [0, 1]), ("MVHEVCLeftAndRightViewIDs", [0, 1])],
+            [("MVHEVCViewIDs", [0, 1]), ("MVHEVCLeftAndRightViewIDs", [0, 1]), ("MVHEVCVideoLayerIDs", [0, 1])],
+            [("MVHEVCVideoLayerIDs", [0, 15])],
+            [("MVHEVCVideoLayerIDs", [0, 63])]
         ]
         for group in groups {
             let label = group.map { "\($0.0)=\($0.1)" }.joined(separator: " + ")
