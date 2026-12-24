@@ -23,6 +23,11 @@ struct ContentView: View {
             Button("Run VT frameProps probe (v4)") {
                 VTProbe.runFrameProps { line in probe.log(line) }
             }
+            .padding(.bottom, 4)
+
+            Button("Run VT edge probe (v5)") {
+                VTProbe.runEdge { line in probe.log(line) }
+            }
             .padding(.bottom, 8)
 
             ScrollView {
