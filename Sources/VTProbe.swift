@@ -378,4 +378,56 @@ final class VTProbe {
         }
         log("=== VT layerIDs probe v7 done ===")
     }
+
+    // v8: change NumberOfTemporalLayers after encoding has started
+    static func runChangeN(log: @escaping (String) -> Void) {
+        log("=== VT changeN probe v8 ===")
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        let combos: [(Int, Int)] = [(1, 4), (2, 7), (1, 2)]
+        for (n0, n1) in combos {
+            log("--- start N=\(n0) then N=\(n1) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            let krA = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue)
+            let krN0 = VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: n0))
+            _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+            log("set ATC=\(krA) N0=\(krN0)")
+
+            var pts = 0
+            func enc(_ count: Int, tag: String) {
+                for _ in 0..<count {
+                    let sem = DispatchSemaphore(value: 0)
+                    let stE = VTCompressionSessionEncodeFrame(
+                        sess, imageBuffer: pb,
+                        presentationTimeStamp: CMTime(value: Int64(pts), timescale: 30),
+                        duration: CMTime(value: 1, timescale: 30),
+                        frameProperties: nil, infoFlagsOut: nil) { _, _, _ in sem.signal() }
+                    pts += 1
+                    _ = sem.wait(timeout: .now() + 1)
+                    if stE != 0 { log("\(tag) EncodeFrame status=\(stE)"); break }
+                }
+                log("\(tag) done (pts now \(pts))")
+            }
+
+            enc(2, tag: "before")
+            let krN1 = VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: n1))
+            log("set N1=\(n1) -> \(krN1)")
+            enc(6, tag: "after")
+            VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(sess)
+            log("combo done")
+        }
+        log("=== VT changeN probe v8 done ===")
+    }
 }
