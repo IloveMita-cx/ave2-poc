@@ -32,7 +32,12 @@ struct ContentView: View {
             Button("Run VT edge probe (v5)") {
                 bg { VTProbe.runEdge { line in DispatchQueue.main.async { probe.log(line) } } }
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, 4)
+
+            Button("Run VT edge probe v6") {
+                bg { VTProbe.runEdge2 { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
