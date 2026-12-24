@@ -54,6 +54,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT layerID scan v13") {
+                bg { VTProbe.runLayerIDScan { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
