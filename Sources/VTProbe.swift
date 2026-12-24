@@ -324,4 +324,58 @@ final class VTProbe {
         }
         log("=== VT edge probe v6 done ===")
     }
+
+    // v7: VideoToolbox layer-id style properties (MV-HEVC / auxiliary layers)
+    static func runLayerIDs(log: @escaping (String) -> Void) {
+        log("=== VT layerIDs probe v7 ===")
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        let sets: [(String, [Int])] = [
+            ("MVHEVCVideoLayerIDs", [0, 1]),
+            ("MVHEVCVideoLayerIDs", [0, 2]),
+            ("HEVCAuxiliaryLayerIDs", [0, 1]),
+            ("MVHEVCViewIDs", [0, 1])
+        ]
+        for (key, vals) in sets {
+            log("--- \(key) = \(vals) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+            let arr = vals.map { NSNumber(value: $0) } as CFArray
+            let r = VTSessionSetProperty(sess, key: key as CFString, value: arr)
+            log("set \(key) -> \(r)")
+
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            for i in 0..<3 {
+                let sem = DispatchSemaphore(value: 0)
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/3 lastStatus=\(lastStatus)")
+            VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(sess)
+            log("combo done")
+        }
+        log("=== VT layerIDs probe v7 done ===")
+    }
 }
