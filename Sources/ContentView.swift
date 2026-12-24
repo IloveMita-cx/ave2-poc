@@ -64,6 +64,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run VT SliceQP probe v15") {
+                bg { VTProbe.runSliceQP { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
