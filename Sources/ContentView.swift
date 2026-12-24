@@ -39,7 +39,7 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
-            Button("Run VT layerIDs probe v7") {
+            Button("Run VT layerIDs probe v9") {
                 bg { VTProbe.runLayerIDs { line in DispatchQueue.main.async { probe.log(line) } } }
             }
             .padding(.bottom, 4)
