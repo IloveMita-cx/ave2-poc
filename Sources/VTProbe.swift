@@ -198,4 +198,66 @@ final class VTProbe {
         VTCompressionSessionInvalidate(sess)
         log("=== VT frameProps probe done ===")
     }
+
+    // v5: edge combinations of NumberOfTemporalLayers x AllowTemporalCompression
+    static func runEdge(log: @escaping (String) -> Void) {
+        log("=== VT edge probe (v5) ===")
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else {
+            log("pb create failed"); return
+        }
+        CVPixelBufferLockBaseAddress(pb, [])
+        if let base = CVPixelBufferGetBaseAddress(pb) {
+            memset(base, 0x80, CVPixelBufferGetHeight(pb) * CVPixelBufferGetBytesPerRow(pb))
+        }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+
+        let combos: [(Int, Bool)] = [(2, true), (1, true), (0, true), (3, true), (4, true),
+                                     (7, true), (1, false), (0, false)]
+        for (n, atc) in combos {
+            log("--- N=\(n) ATC=\(atc) ---")
+            var session: VTCompressionSession?
+            let st0 = VTCompressionSessionCreate(
+                allocator: kCFAllocatorDefault, width: 320, height: 240,
+                codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+                imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+            log("create status=\(st0)")
+            guard st0 == 0, let sess = session else { continue }
+
+            let rN = VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: n))
+            log("set N=\(n) -> \(rN)")
+            let rA = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression,
+                                          value: atc ? kCFBooleanTrue : kCFBooleanFalse)
+            log("set ATC=\(atc) -> \(rA)")
+            _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+            var fired = 0
+            var lastStatus: OSStatus = -1
+            let total = 5
+            for i in 0..<total {
+                let sem = DispatchSemaphore(value: 0)
+                let stE = VTCompressionSessionEncodeFrame(
+                    sess, imageBuffer: pb,
+                    presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                    duration: CMTime(value: 1, timescale: 30),
+                    frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                        lastStatus = status
+                        fired += 1
+                        sem.signal()
+                    }
+                _ = sem.wait(timeout: .now() + 1)
+                if stE != 0 { log("frame \(i) EncodeFrame status=\(stE)"); break }
+            }
+            log("fired=\(fired)/\(total) lastStatus=\(lastStatus)")
+            VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(sess)
+            log("combo done")
+        }
+        log("=== VT edge probe done ===")
+    }
 }
