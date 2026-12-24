@@ -90,4 +90,68 @@ final class VTProbe {
         VTCompressionSessionInvalidate(sess)
         log("=== VT probe done ===")
     }
+
+    // v3: temporal layers probe
+    static func runTemporal(log: @escaping (String) -> Void) {
+        log("=== VT temporal probe ===")
+
+        var session: VTCompressionSession?
+        let st0 = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault, width: 320, height: 240,
+            codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        log("create status=\(st0)")
+        guard st0 == 0, let sess = session else { log("session create failed"); return }
+
+        let keyNum = "NumberOfTemporalLayers" as CFString
+        for v in [2, 1, 3, 4] {
+            let r = VTSessionSetProperty(sess, key: keyNum, value: NSNumber(value: v))
+            log("set NumberOfTemporalLayers=\(v) -> \(r)")
+            if r == 0 { break }
+        }
+        let stATC = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue)
+        log("set AllowTemporalCompression -> \(stATC)")
+        let stRT = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+        log("set RealTime -> \(stRT)")
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        let st3 = CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                      kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                      attrs as CFDictionary, &pbOpt)
+        log("CVPixelBufferCreate status=\(st3)")
+        guard st3 == 0, let pb = pbOpt else { return }
+        CVPixelBufferLockBaseAddress(pb, [])
+        if let base = CVPixelBufferGetBaseAddress(pb) {
+            let h = CVPixelBufferGetHeight(pb)
+            let bpr = CVPixelBufferGetBytesPerRow(pb)
+            memset(base, 0x80, h * bpr)
+        }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+
+        let sem = DispatchSemaphore(value: 0)
+        var fired = 0
+        var lastStatus: OSStatus = -1
+        let total = 5
+        for i in 0..<total {
+            let stE = VTCompressionSessionEncodeFrame(
+                sess, imageBuffer: pb,
+                presentationTimeStamp: CMTime(value: Int64(i), timescale: 30),
+                duration: CMTime(value: 1, timescale: 30),
+                frameProperties: nil, infoFlagsOut: nil) { status, _, _ in
+                    lastStatus = status
+                    fired += 1
+                    if fired >= total { sem.signal() }
+                }
+            log("frame \(i) EncodeFrame status=\(stE)")
+            if stE != 0 { break }
+        }
+        _ = sem.wait(timeout: .now() + 8)
+        log("frames fired=\(fired) lastStatus=\(lastStatus)")
+
+        VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+        VTCompressionSessionInvalidate(sess)
+        log("=== VT temporal probe done ===")
+    }
 }
