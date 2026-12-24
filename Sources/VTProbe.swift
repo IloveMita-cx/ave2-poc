@@ -154,4 +154,48 @@ final class VTProbe {
         VTCompressionSessionInvalidate(sess)
         log("=== VT temporal probe done ===")
     }
+
+    // v4: try per-frame property keys that might carry a temporal layer id
+    static func runFrameProps(log: @escaping (String) -> Void) {
+        log("=== VT frameProps probe ===")
+        var session: VTCompressionSession?
+        let st0 = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault, width: 320, height: 240,
+            codecType: kCMVideoCodecType_HEVC, encoderSpecification: nil,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        log("create status=\(st0)")
+        guard st0 == 0, let sess = session else { return }
+        _ = VTSessionSetProperty(sess, key: "NumberOfTemporalLayers" as CFString, value: NSNumber(value: 2))
+        _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_AllowTemporalCompression, value: kCFBooleanTrue)
+        _ = VTSessionSetProperty(sess, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+
+        let attrs: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()]
+        var pbOpt: CVPixelBuffer?
+        guard CVPixelBufferCreate(kCFAllocatorDefault, 320, 240,
+                                  kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                  attrs as CFDictionary, &pbOpt) == 0, let pb = pbOpt else { return }
+
+        let keys = ["TemporalLayerID", "TemporalLayerId", "TemporalId", "LayerID", "LayerId"]
+        var idx: Int64 = 0
+        for k in keys {
+            idx += 1
+            let sem = DispatchSemaphore(value: 0)
+            var cbStatus: OSStatus = -1
+            let props = [k: NSNumber(value: 1)] as CFDictionary
+            let stE = VTCompressionSessionEncodeFrame(
+                sess, imageBuffer: pb,
+                presentationTimeStamp: CMTime(value: idx, timescale: 30),
+                duration: CMTime(value: 1, timescale: 30),
+                frameProperties: props, infoFlagsOut: nil) { status, _, _ in
+                    cbStatus = status
+                    sem.signal()
+                }
+            _ = sem.wait(timeout: .now() + 3)
+            log("frameProps[\(k)]=1 -> EncodeFrame \(stE) cbStatus=\(cbStatus)")
+        }
+        VTCompressionSessionCompleteFrames(sess, untilPresentationTimeStamp: .invalid)
+        VTCompressionSessionInvalidate(sess)
+        log("=== VT frameProps probe done ===")
+    }
 }
