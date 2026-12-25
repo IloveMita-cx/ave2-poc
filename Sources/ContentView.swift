@@ -1,4 +1,5 @@
-﻿import SwiftUI
+import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @StateObject private var probe = Probe()
@@ -10,16 +11,24 @@ struct ContentView: View {
 
     var body: some View {
         VStack {
-            Button("Run Audio MSADPCM cookie v21") {
-                bg { AudioProbe.run { line in DispatchQueue.main.async { probe.log(line) } } }
+            HStack(spacing: 8) {
+                Button("Run Audio MSADPCM cookie v21") {
+                    bg { AudioProbe.run { line in DispatchQueue.main.async { probe.log(line) } } }
+                }
+                .padding(.bottom, 4)
+
+                Button("Copy log") {
+                    UIPasteboard.general.string = probe.logs.joined(separator: "\n")
+                }
+                .padding(.bottom, 4)
             }
-            .padding(.bottom, 4)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
                         Text(line)
                             .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -34,4 +43,3 @@ struct ContentView: View {
         }
     }
 }
-
