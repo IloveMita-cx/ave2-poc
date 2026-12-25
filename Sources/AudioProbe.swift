@@ -50,27 +50,30 @@ enum AudioProbe {
         let lo = 52
         let hi = base.count - 800
         for i in 0..<iters {
-            var d = base
-            let nm = Int(nxt() % 3) + 1
-            var offs: [Int] = []
-            for _ in 0..<nm {
-                let o = lo + Int(nxt() % UInt64(hi - lo))
-                d[o] = UInt8(truncatingIfNeeded: nxt())
-                offs.append(o)
+            autoreleasepool {
+                var d = base
+                let nm = Int(nxt() % 3) + 1
+                var offs: [Int] = []
+                for _ in 0..<nm {
+                    let o = lo + Int(nxt() % UInt64(hi - lo))
+                    d[o] = UInt8(truncatingIfNeeded: nxt())
+                    offs.append(o)
+                }
+                try? d.write(to: url)
+                log("i=\(i) offs=\(offs)")
+                let asset = AVURLAsset(url: url)
+                if let track = asset.tracks(withMediaType: .audio).first {
+                    do {
+                        let reader = try AVAssetReader(asset: asset)
+                        let out = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+                        reader.add(out)
+                        _ = reader.startReading()
+                        var n = 0
+                        while n < 500, let _ = out.copyNextSampleBuffer() { n += 1 }
+                        if i % 20 == 0 { log("i=\(i) buffs=\(n) st=\(reader.status.rawValue)") }
+                    } catch { }
+                }
             }
-            try? d.write(to: url)
-            log("i=\(i) offs=\(offs)")
-            let asset = AVURLAsset(url: url)
-            guard let track = asset.tracks(withMediaType: .audio).first else { continue }
-            do {
-                let reader = try AVAssetReader(asset: asset)
-                let out = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
-                reader.add(out)
-                _ = reader.startReading()
-                var n = 0
-                while n < 500, let _ = out.copyNextSampleBuffer() { n += 1 }
-                if i % 20 == 0 { log("i=\(i) buffs=\(n) st=\(reader.status.rawValue)") }
-            } catch { }
         }
         log("=== AudioProbe v25 fuzz done ===")
     }
