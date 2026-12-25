@@ -42,15 +42,6 @@ func IORegistryEntryGetName(_ entry: io_registry_entry_t, _ name: UnsafeMutableP
 final class Probe: ObservableObject {
     @Published var logs: [String] = []
 
-    init() {
-        if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-            let url = dir.appendingPathComponent("probe.log")
-            if let t = try? String(contentsOf: url, encoding: .utf8) {
-                logs = t.split(separator: "\n").map(String.init)
-            }
-        }
-    }
-
     func log(_ s: String) {
         logs.append(s)
         if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
