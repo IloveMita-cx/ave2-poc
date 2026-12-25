@@ -90,6 +90,11 @@ struct ContentView: View {
             }
             .padding(.bottom, 4)
 
+            Button("Run Audio MSADPCM cookie v20") {
+                bg { AudioProbe.run { line in DispatchQueue.main.async { probe.log(line) } } }
+            }
+            .padding(.bottom, 4)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(probe.logs.enumerated()), id: \.offset) { _, line in
@@ -104,7 +109,7 @@ struct ContentView: View {
         .onAppear {
             if !didAuto {
                 didAuto = true
-                bg { VTProbe.runMultiImage { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { AudioProbe.run { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
