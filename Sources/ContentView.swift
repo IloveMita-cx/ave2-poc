@@ -12,8 +12,8 @@ struct ContentView: View {
     var body: some View {
         VStack {
             HStack(spacing: 8) {
-                Button("Run ImageIO EXIF branch v36") {
-                    bg { AudioProbe.runExifBranch2 { line in DispatchQueue.main.async { probe.log(line) } } }
+                Button("Run ImageIO EXIF OOB v37") {
+                    bg { AudioProbe.runExifOOB { line in DispatchQueue.main.async { probe.log(line) } } }
                 }
                 .padding(.bottom, 4)
 
@@ -39,11 +39,12 @@ struct ContentView: View {
             if !didAuto {
                 didAuto = true
                 UIApplication.shared.isIdleTimerDisabled = true
-                bg { AudioProbe.runExifBranch2 { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { AudioProbe.runExifOOB { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
 }
+
 
 
 
