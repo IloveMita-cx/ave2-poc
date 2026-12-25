@@ -12,8 +12,8 @@ struct ContentView: View {
     var body: some View {
         VStack {
             HStack(spacing: 8) {
-                Button("Run Audio EAC3 long fuzz 5.1 v31") {
-                    bg { AudioProbe.runLongFuzz { line in DispatchQueue.main.async { probe.log(line) } } }
+                Button("Run ImageIO EXIF v32") {
+                    bg { AudioProbe.runImageExif { line in DispatchQueue.main.async { probe.log(line) } } }
                 }
                 .padding(.bottom, 4)
 
@@ -39,7 +39,7 @@ struct ContentView: View {
             if !didAuto {
                 didAuto = true
                 UIApplication.shared.isIdleTimerDisabled = true
-                bg { AudioProbe.runLongFuzz { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { AudioProbe.runImageExif { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
