@@ -1,0 +1,29 @@
+name: export-iphoneos-sdk
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sdk:
+    runs-on: macos-latest
+    steps:
+      - name: Show Xcode / SDK
+        run: |
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK=$SDK"
+          ls -d "$SDK"
+
+      - name: Zip iPhoneOS SDK
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          BASEDIR=$(dirname "$SDK")
+          NAME=$(basename "$SDK")
+          cd "$BASEDIR"
+          zip -qry /tmp/iPhoneOS.sdk.zip "$NAME"
+          ls -lh /tmp/iPhoneOS.sdk.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphoneos-sdk
+          path: /tmp/iPhoneOS.sdk.zip
