@@ -256,4 +256,51 @@ enum AudioProbe {
         }
         log("=== AudioProbe v28 done ===")
     }
+
+    static func runLongFuzz(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v30 long fuzz ===")
+        guard let base = Data(base64Encoded: Eac3Data.baseMP4B64) else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("l.mp4")
+        var rng: UInt64 = 0x123456789ABCDEF
+        func nxt() -> UInt64 {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            return rng >> 33
+        }
+        let iters = 60000
+        let lo = 52
+        let hi = base.count - 800
+        var okCount = 0
+        for i in 0..<iters {
+            autoreleasepool {
+                var d = base
+                let nm = 1 + Int(nxt() % 6)
+                for _ in 0..<nm {
+                    let o = lo + Int(nxt() % UInt64(hi - lo))
+                    if nxt() & 1 == 0 {
+                        d[o] = UInt8(truncatingIfNeeded: nxt())
+                    } else {
+                        d[o] ^= UInt8(1 << (nxt() % 8))
+                    }
+                }
+                try? d.write(to: url)
+                let asset = AVURLAsset(url: url)
+                if let track = asset.tracks(withMediaType: .audio).first {
+                    do {
+                        let reader = try AVAssetReader(asset: asset)
+                        let out = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+                        reader.add(out)
+                        _ = reader.startReading()
+                        var n = 0
+                        while n < 500, let _ = out.copyNextSampleBuffer() { n += 1 }
+                        if reader.status == .completed && n > 0 { okCount += 1 }
+                    } catch { }
+                }
+                if i % 200 == 0 {
+                    log("i=\(i) ok=\(okCount)")
+                }
+            }
+        }
+        log("=== AudioProbe v30 done ok=\(okCount) ===")
+    }
 }
