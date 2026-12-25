@@ -77,4 +77,70 @@ enum AudioProbe {
         }
         log("=== AudioProbe v25 fuzz done ===")
     }
+
+    static func bitField(_ b: [UInt8], _ startBit: Int, _ n: Int) -> Int {
+        var v = 0
+        for k in 0..<n {
+            let idx = startBit + k
+            let bit = (b[idx / 8] >> (7 - (idx % 8))) & 1
+            v = (v << 1) | Int(bit)
+        }
+        return v
+    }
+
+    static func runHeaderFuzz(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v26 EAC3 header fuzz ===")
+        guard let base = Data(base64Encoded: Eac3Data.baseMP4B64) else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("h.mp4")
+        let bytes = [UInt8](base)
+        var frames: [Int] = []
+        var p = 0
+        while p + 6 < bytes.count {
+            if bytes[p] == 0x0B && bytes[p + 1] == 0x77 {
+                frames.append(p)
+                let frmsiz = bitField(bytes, p * 8 + 21, 11)
+                let adv = (frmsiz + 1) * 2
+                if adv <= 0 { break }
+                p += adv
+            } else {
+                p += 1
+            }
+        }
+        log("syncframes=\(frames.count)")
+        var idx = 0
+        for fscod in 0...2 {
+            for nb in 0...3 {
+                for ac in 0...7 {
+                    var d = bytes
+                    for f in frames {
+                        let old = d[f + 4]
+                        let lfe = old & 1
+                        d[f + 4] = UInt8((fscod << 6) | (nb << 4) | (ac << 1)) | lfe
+                    }
+                    try? Data(d).write(to: url)
+                    var line = "f=\(fscod) nb=\(nb) ac=\(ac)"
+                    let asset = AVURLAsset(url: url)
+                    if let track = asset.tracks(withMediaType: .audio).first {
+                        do {
+                            let reader = try AVAssetReader(asset: asset)
+                            let out = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+                            reader.add(out)
+                            _ = reader.startReading()
+                            var n = 0
+                            while n < 500, let _ = out.copyNextSampleBuffer() { n += 1 }
+                            line += " buffs=\(n) st=\(reader.status.rawValue)"
+                        } catch {
+                            line += " err"
+                        }
+                    } else {
+                        line += " notrack"
+                    }
+                    log(line)
+                    idx += 1
+                }
+            }
+        }
+        log("=== AudioProbe v26 done idx=\(idx) ===")
+    }
 }
