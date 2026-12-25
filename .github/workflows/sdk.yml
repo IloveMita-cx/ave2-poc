@@ -1,4 +1,4 @@
-name: export-iphoneos-sdk
+﻿name: export-iphoneos-sdk
 
 on:
   workflow_dispatch:
@@ -20,10 +20,11 @@ jobs:
           BASEDIR=$(dirname "$SDK")
           NAME=$(basename "$SDK")
           cd "$BASEDIR"
-          zip -qry /tmp/iPhoneOS.sdk.zip "$NAME"
+          SDK=$(python3 -c "import os;print(os.path.realpath(\"$SDK\"))"); BASEDIR=$(dirname "$SDK"); NAME=$(basename "$SDK"); cd "$BASEDIR"; zip -qr /tmp/iPhoneOS.sdk.zip "$NAME"
           ls -lh /tmp/iPhoneOS.sdk.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: iphoneos-sdk
           path: /tmp/iPhoneOS.sdk.zip
+
