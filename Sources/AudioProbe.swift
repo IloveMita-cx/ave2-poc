@@ -258,8 +258,8 @@ enum AudioProbe {
     }
 
     static func runLongFuzz(log: @escaping (String) -> Void) {
-        log("=== AudioProbe v30 long fuzz ===")
-        guard let base = Data(base64Encoded: Eac3Data.baseMP4B64) else { return }
+        log("=== AudioProbe v31 long fuzz 5.1 ===")
+        guard let base = Data(base64Encoded: Eac3Data2.s51MP4B64) else { return }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let url = dir.appendingPathComponent("l.mp4")
         var rng: UInt64 = 0x123456789ABCDEF
@@ -301,6 +301,6 @@ enum AudioProbe {
                 }
             }
         }
-        log("=== AudioProbe v30 done ok=\(okCount) ===")
+        log("=== AudioProbe v31 done ok=\(okCount) ===")
     }
 }
