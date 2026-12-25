@@ -331,4 +331,46 @@ enum AudioProbe {
         }
         log("=== AudioProbe v32 done ===")
     }
+
+    static func runExifFuzz(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v33 ImageIO EXIF fuzz ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else {
+            log("no Exif prefix"); return
+        }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dataOff = tiff + 44
+        log("tiff=\(tiff) countOff=\(countOff) dataOff=\(dataOff) len=\(base.count)")
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("ef.jpg")
+        var rng: UInt64 = 0xDEADBEEFCAFE1234
+        func nxt() -> UInt64 {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            return rng >> 33
+        }
+        var ok = 0
+        for i in 0..<30000 {
+            autoreleasepool {
+                var d = base
+                let n = 58 + Int(nxt() % 199)
+                d[countOff] = UInt8(n & 0xFF)
+                d[countOff + 1] = 0
+                d[countOff + 2] = 0
+                d[countOff + 3] = 0
+                for k in 0..<n {
+                    d[dataOff + k] = UInt8(truncatingIfNeeded: nxt())
+                }
+                try? d.write(to: url)
+                if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                    if CGImageSourceCopyPropertiesAtIndex(src, 0, nil) != nil { ok += 1 }
+                    let img = CGImageSourceCreateImageAtIndex(src, 0, nil)
+                    if img != nil { ok += 1 }
+                }
+                if i % 500 == 0 { log("i=\(i) ok=\(ok)") }
+            }
+        }
+        log("=== AudioProbe v33 done ok=\(ok) ===")
+    }
 }
