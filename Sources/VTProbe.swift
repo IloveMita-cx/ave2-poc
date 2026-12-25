@@ -10,7 +10,7 @@ func CMTagCollectionCreate(_ allocator: CFAllocator?, _ tags: UnsafeRawPointer?,
 func CMTaggedBufferGroupCreate(_ allocator: CFAllocator?, _ cols: CFArray, _ bufs: CFArray, _ out: UnsafeMutablePointer<OpaquePointer?>) -> OSStatus
 
 @_silgen_name("VTCompressionSessionEncodeMultiImageFrameWithOutputHandler")
-func VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(_ session: VTCompressionSession, _ group: OpaquePointer, _ pts: CMTime, _ dur: CMTime, _ props: CFDictionary?, _ flags: UnsafeMutablePointer<VTEncodeInfoFlags>?, _ handler: @escaping @convention(block) (OSStatus, VTEncodeInfoFlags, CMSampleBuffer?) -> Void) -> OSStatus
+func VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(_ session: VTCompressionSession, _ group: OpaquePointer, _ pts: UnsafePointer<CMTime>, _ dur: UnsafePointer<CMTime>, _ props: CFDictionary?, _ flags: UnsafeMutablePointer<VTEncodeInfoFlags>?, _ handler: @escaping @convention(block) (OSStatus, VTEncodeInfoFlags, CMSampleBuffer?) -> Void) -> OSStatus
 
 struct CMTagLite {
     var category: UInt32
@@ -866,11 +866,10 @@ final class VTProbe {
         var lastStatus: OSStatus = -1
         for i in 0..<4 {
             let sem = DispatchSemaphore(value: 0)
+            var pts = CMTime(value: Int64(i), timescale: 30)
+            var dur = CMTime(value: 1, timescale: 30)
             let stE = VTCompressionSessionEncodeMultiImageFrameWithOutputHandler(
-                sess, g,
-                CMTime(value: Int64(i), timescale: 30),
-                CMTime(value: 1, timescale: 30),
-                nil, nil) { status, _, _ in
+                sess, g, &pts, &dur, nil, nil) { status, _, _ in
                     lastStatus = status
                     fired += 1
                     sem.signal()
