@@ -449,4 +449,51 @@ enum AudioProbe {
         }
         log("=== AudioProbe v35 done ===")
     }
+
+    static func runExifBranch2(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v36 EXIF branch2 ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dataOff = tiff + 44
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("eb.jpg")
+        var rng: UInt64 = 0xA5A5A5A5DEADBEEF
+        func nxt() -> UInt64 {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            return rng >> 33
+        }
+        var ok = 0
+        for i in 0..<30000 {
+            autoreleasepool {
+                var d = base
+                let zero38 = (i % 2 == 0)
+                let c = Int(nxt() % 24)
+                let L = zero38 ? 60 : 60 + 8 * c
+                d[countOff] = UInt8(L & 0xFF)
+                d[countOff + 1] = UInt8((L >> 8) & 0xFF)
+                d[countOff + 2] = 0
+                d[countOff + 3] = 0
+                for k in 0..<L { d[dataOff + k] = UInt8(truncatingIfNeeded: nxt()) }
+                if zero38 {
+                    d[dataOff + 0x38] = 0
+                    d[dataOff + 0x39] = 0
+                    d[dataOff + 0x3A] = UInt8(c)
+                    d[dataOff + 0x3B] = 0
+                } else {
+                    d[dataOff + 0x3A] = UInt8(c)
+                    d[dataOff + 0x3B] = 0
+                }
+                try? d.write(to: url)
+                if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                    if CGImageSourceCopyMetadataAtIndex(src, 0, nil) != nil { ok += 1 }
+                    if CGImageSourceCopyPropertiesAtIndex(src, 0, nil) != nil { ok += 1 }
+                }
+                if i % 500 == 0 { log("i=\(i) ok=\(ok)") }
+            }
+        }
+        log("=== AudioProbe v36 done ok=\(ok) ===")
+    }
 }
