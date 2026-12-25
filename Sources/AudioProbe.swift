@@ -1,4 +1,4 @@
-import Foundation
+﻿import Foundation
 import AudioToolbox
 
 enum AudioProbe {
@@ -35,7 +35,7 @@ enum AudioProbe {
                 line += " setCookie=\(st2)"
                 var maxOut: UInt32 = 0
                 var sz = UInt32(4)
-                let st3 = AudioConverterGetProperty(c, kAudioConverterMaximumOutputPacketSize, &sz, &maxOut)
+                let st3 = AudioConverterGetProperty(c, kAudioConverterPropertyMaximumOutputPacketSize, &sz, &maxOut)
                 line += " maxOutPkt=\(maxOut)(st=\(st3))"
                 AudioConverterDispose(c)
             }
@@ -44,3 +44,4 @@ enum AudioProbe {
         log("=== AudioProbe v23 done ===")
     }
 }
+
