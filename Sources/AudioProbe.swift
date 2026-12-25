@@ -198,4 +198,59 @@ enum AudioProbe {
         }
         log("=== AudioProbe v27 done ===")
     }
+
+    static func run51Fuzz(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v28 EAC3 5.1 ===")
+        guard let base = Data(base64Encoded: Eac3Data2.s51MP4B64) else { return }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("q.mp4")
+        let bytes = [UInt8](base)
+        var frames: [Int] = []
+        var p = 0
+        while p + 6 < bytes.count {
+            if bytes[p] == 0x0B && bytes[p + 1] == 0x77 {
+                frames.append(p)
+                let frmsiz = bitField(bytes, p * 8 + 21, 11)
+                let adv = (frmsiz + 1) * 2
+                if adv <= 0 { break }
+                p += adv
+            } else {
+                p += 1
+            }
+        }
+        log("syncframes=\(frames.count)")
+
+        func tryDecode(_ d: [UInt8], _ tag: String) {
+            try? Data(d).write(to: url)
+            var line = tag
+            let asset = AVURLAsset(url: url)
+            if let track = asset.tracks(withMediaType: .audio).first {
+                do {
+                    let reader = try AVAssetReader(asset: asset)
+                    let out = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+                    reader.add(out)
+                    _ = reader.startReading()
+                    var n = 0
+                    while n < 600, let _ = out.copyNextSampleBuffer() { n += 1 }
+                    line += " buffs=\(n) st=\(reader.status.rawValue)"
+                } catch { line += " err" }
+            }
+            log(line)
+        }
+
+        tryDecode(bytes, "orig")
+
+        for fscod in 0...2 {
+            for ac in 0...7 {
+                for lfe in 0...1 {
+                    var d = bytes
+                    for f in frames {
+                        d[f + 4] = UInt8((fscod << 6) | (3 << 4) | (ac << 1) | lfe)
+                    }
+                    tryDecode(d, "f=\(fscod) ac=\(ac) lfe=\(lfe)")
+                }
+            }
+        }
+        log("=== AudioProbe v28 done ===")
+    }
 }
