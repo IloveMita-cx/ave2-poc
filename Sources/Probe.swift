@@ -43,6 +43,10 @@ final class Probe: ObservableObject {
     @Published var logs: [String] = []
 
     func log(_ s: String) {
+        print(s)
+        if let d = (s + "\n").data(using: .utf8) {
+            FileHandle.standardError.write(d)
+        }
         logs.append(s)
         if let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
             let url = dir.appendingPathComponent("probe.log")
