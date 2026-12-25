@@ -233,6 +233,9 @@ enum AudioProbe {
                     var n = 0
                     while n < 600, let _ = out.copyNextSampleBuffer() { n += 1 }
                     line += " buffs=\(n) st=\(reader.status.rawValue)"
+                    if reader.status != .completed {
+                        line += " err=\(String(describing: reader.error))"
+                    }
                 } catch { line += " err" }
             }
             log(line)
