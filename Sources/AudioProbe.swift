@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import AudioToolbox
+import ImageIO
 
 enum AudioProbe {
     static func run(log: @escaping (String) -> Void) {
@@ -302,5 +303,32 @@ enum AudioProbe {
             }
         }
         log("=== AudioProbe v31 done ok=\(okCount) ===")
+    }
+
+    static func runImageExif(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v32 ImageIO EXIF 0xA462 ===")
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("e.jpg")
+        for (name, b64) in ExifData.variants {
+            guard let d = Data(base64Encoded: b64) else { continue }
+            try? d.write(to: url)
+            var line = "name=\(name)"
+            if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any] {
+                    line += " props=\(props.count)"
+                } else {
+                    line += " props=nil"
+                }
+                if let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                    line += " img=\(img.width)x\(img.height)"
+                } else {
+                    line += " img=nil"
+                }
+            } else {
+                line += " src=nil"
+            }
+            log(line)
+        }
+        log("=== AudioProbe v32 done ===")
     }
 }
