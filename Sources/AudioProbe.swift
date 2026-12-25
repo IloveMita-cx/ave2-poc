@@ -496,4 +496,48 @@ enum AudioProbe {
         }
         log("=== AudioProbe v36 done ok=\(ok) ===")
     }
+
+    static func runExifOOB(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v37 EXIF 0xA462 offset/length OOB ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("eo.jpg")
+        let offs: [UInt32] = [0x100, 0x1000, 0x10000, 0x100000, 0x1000000, 0x7FFFFFF0, 0xFFFFFFF0, 0xFFFFFFFF]
+        let lens: [UInt32] = [58, 0x100, 0x1000, 0x10000, 0x7FFFFFF0, 0xFFFFFFF0]
+        var idx = 0
+        for o in offs {
+            for l in lens {
+                var d = base
+                d[countOff] = UInt8(l & 0xFF)
+                d[countOff + 1] = UInt8((l >> 8) & 0xFF)
+                d[countOff + 2] = UInt8((l >> 16) & 0xFF)
+                d[countOff + 3] = UInt8((l >> 24) & 0xFF)
+                d[countOff + 4] = UInt8(o & 0xFF)
+                d[countOff + 5] = UInt8((o >> 8) & 0xFF)
+                d[countOff + 6] = UInt8((o >> 16) & 0xFF)
+                d[countOff + 7] = UInt8((o >> 24) & 0xFF)
+                try? d.write(to: url)
+                var line = "i=\(idx) off=\(String(o, radix: 16)) len=\(String(l, radix: 16))"
+                if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                    if let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil) {
+                        line += " md ok"
+                        if let tags = CGImageMetadataCopyTags(md) as? [CGImageMetadataTag] {
+                            line += " tags=\(tags.count)"
+                        }
+                    } else {
+                        line += " md nil"
+                    }
+                    if CGImageSourceCopyPropertiesAtIndex(src, 0, nil) != nil { line += " props ok" }
+                    if CGImageSourceCreateImageAtIndex(src, 0, nil) != nil { line += " img ok" }
+                }
+                log(line)
+                idx += 1
+            }
+        }
+        log("=== AudioProbe v37 done idx=\(idx) ===")
+    }
 }
