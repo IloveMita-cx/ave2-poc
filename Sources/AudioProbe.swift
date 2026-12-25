@@ -54,7 +54,7 @@ enum AudioProbe {
 
             do {
                 let f = try AVAudioFile(forReading: url)
-                log("n=\(n) AVAudioFile ok mFormatID=\(f.fileFormat.mFormatID) ch=\(f.fileFormat.mChannelsPerFrame)")
+                log("n=\(n) AVAudioFile ok mFormatID=\(f.fileFormat.streamDescription.pointee.mFormatID) ch=\(f.fileFormat.channelCount)")
             } catch {
                 log("n=\(n) AVAudioFile err=\(error.localizedDescription)")
             }
