@@ -11,8 +11,8 @@ struct ContentView: View {
     var body: some View {
         VStack {
             HStack(spacing: 8) {
-                Button("Run Audio EAC3 midstream fuzz v27") {
-                    bg { AudioProbe.runMidstreamFuzz { line in DispatchQueue.main.async { probe.log(line) } } }
+                Button("Run Audio EAC3 5.1 fuzz v28") {
+                    bg { AudioProbe.run51Fuzz { line in DispatchQueue.main.async { probe.log(line) } } }
                 }
                 .padding(.bottom, 4)
 
