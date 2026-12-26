@@ -540,4 +540,51 @@ enum AudioProbe {
         }
         log("=== AudioProbe v37 done idx=\(idx) ===")
     }
+
+    static func runExifInspect(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v38 EXIF inspect ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dataOff = tiff + 44
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("ei.jpg")
+        var d = base
+        let c = 8
+        let L = 60 + 8 * c
+        d[countOff] = UInt8(L & 0xFF)
+        d[countOff + 1] = UInt8((L >> 8) & 0xFF)
+        d[countOff + 2] = 0
+        d[countOff + 3] = 0
+        for k in 0..<L { d[dataOff + k] = UInt8((k * 37) & 0xFF) }
+        d[dataOff + 0x3A] = UInt8(c)
+        d[dataOff + 0x3B] = 0
+        try? d.write(to: url)
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { log("src nil"); return }
+        if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any] {
+            log("prop keys: \(props.keys.sorted())")
+            for k in props.keys.sorted() {
+                log("  \(k) = \(String(describing: props[k]).prefix(200))")
+            }
+        } else {
+            log("props nil")
+        }
+        if let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil) {
+            if let tags = CGImageMetadataCopyTags(md) as? [CGImageMetadataTag] {
+                log("tags=\(tags.count)")
+                for t in tags.prefix(20) {
+                    let nm = CGImageMetadataTagCopyName(t) as String? ?? "?"
+                    let val = CGImageMetadataTagCopyValue(t)
+                    log("  tag \(nm): \(String(describing: val).prefix(400))")
+                }
+            } else {
+                log("tags nil")
+            }
+        } else {
+            log("md nil")
+        }
+        log("=== AudioProbe v38 done ===")
+    }
 }
