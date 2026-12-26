@@ -639,4 +639,52 @@ enum AudioProbe {
         }
         log("=== AudioProbe v39 done ===")
     }
+
+    static func runExifOversize(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v40 EXIF oversize length ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dataOff = tiff + 44
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("eo2.jpg")
+        for c in [24, 32, 64, 128, 200, 400] {
+            var d = base
+            let L = 60 + 8 * c
+            d[countOff] = UInt8(L & 0xFF)
+            d[countOff + 1] = UInt8((L >> 8) & 0xFF)
+            d[countOff + 2] = 0
+            d[countOff + 3] = 0
+            d[countOff + 4] = UInt8(dataOff & 0xFF)
+            d[countOff + 5] = UInt8((dataOff >> 8) & 0xFF)
+            d[countOff + 6] = 0
+            d[countOff + 7] = 0
+            if dataOff + 0x3B < d.count {
+                d[dataOff + 0x3A] = UInt8(c & 0xFF)
+                d[dataOff + 0x3B] = UInt8((c >> 8) & 0xFF)
+            }
+            try? d.write(to: url)
+            var line = "c=\(c) L=\(L)"
+            if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                if let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil),
+                   let tags = CGImageMetadataCopyTags(md) as? [CGImageMetadataTag] {
+                    line += " tags=\(tags.count)"
+                    if let t = tags.first {
+                        let val = CGImageMetadataTagCopyValue(t)
+                        line += " val=\(String(describing: val).prefix(500))"
+                    }
+                } else {
+                    line += " md nil"
+                }
+                if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
+                   let exif = props["{Exif}"] {
+                    line += " exif=\(String(describing: exif).prefix(300))"
+                }
+            }
+            log(line)
+        }
+        log("=== AudioProbe v40 done ===")
+    }
 }
