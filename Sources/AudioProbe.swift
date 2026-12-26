@@ -587,4 +587,56 @@ enum AudioProbe {
         }
         log("=== AudioProbe v38 done ===")
     }
+
+    static func runExifCross(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v39 EXIF cross-boundary ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("ex.jpg")
+        let cases: [(Int, Int)] = [(280, 8), (295, 8), (300, 8), (310, 8), (330, 8), (360, 8), (40, 8)]
+        for (off, c) in cases {
+            var d = base
+            let L = 60 + 8 * c
+            let bpos = tiff + off
+            for k in 0..<L where bpos + k < d.count {
+                d[bpos + k] = UInt8((k * 37) & 0xFF)
+            }
+            if bpos + 0x3B < d.count {
+                d[bpos + 0x3A] = UInt8(c)
+                d[bpos + 0x3B] = 0
+            }
+            d[countOff] = UInt8(L & 0xFF)
+            d[countOff + 1] = UInt8((L >> 8) & 0xFF)
+            d[countOff + 2] = 0
+            d[countOff + 3] = 0
+            d[countOff + 4] = UInt8(off & 0xFF)
+            d[countOff + 5] = UInt8((off >> 8) & 0xFF)
+            d[countOff + 6] = 0
+            d[countOff + 7] = 0
+            try? d.write(to: url)
+            var line = "off=\(off) c=\(c)"
+            if let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                if let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil),
+                   let tags = CGImageMetadataCopyTags(md) as? [CGImageMetadataTag] {
+                    line += " tags=\(tags.count)"
+                    if let t = tags.first {
+                        let val = CGImageMetadataTagCopyValue(t)
+                        line += " val=\(String(describing: val).prefix(300))"
+                    }
+                } else {
+                    line += " md nil"
+                }
+                if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any],
+                   let exif = props["{Exif}"] {
+                    line += " exif=\(String(describing: exif).prefix(300))"
+                }
+            }
+            log(line)
+        }
+        log("=== AudioProbe v39 done ===")
+    }
 }
