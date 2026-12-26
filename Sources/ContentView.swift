@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 import UIKit
 
 struct ContentView: View {
@@ -12,8 +12,8 @@ struct ContentView: View {
     var body: some View {
         VStack {
             HStack(spacing: 8) {
-                Button("Run ImageIO EXIF inspect v38") {
-                    bg { AudioProbe.runExifInspect { line in DispatchQueue.main.async { probe.log(line) } } }
+                Button("Run ImageIO EXIF cross v39") {
+                    bg { AudioProbe.runExifCross { line in DispatchQueue.main.async { probe.log(line) } } }
                 }
                 .padding(.bottom, 4)
 
@@ -39,11 +39,12 @@ struct ContentView: View {
             if !didAuto {
                 didAuto = true
                 UIApplication.shared.isIdleTimerDisabled = true
-                bg { AudioProbe.runExifInspect { line in DispatchQueue.main.async { probe.log(line) } } }
+                bg { AudioProbe.runExifCross { line in DispatchQueue.main.async { probe.log(line) } } }
             }
         }
     }
 }
+
 
 
 
