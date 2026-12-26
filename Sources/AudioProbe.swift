@@ -687,4 +687,51 @@ enum AudioProbe {
         }
         log("=== AudioProbe v40 done ===")
     }
+
+    static func runExifCount(log: @escaping (String) -> Void) {
+        log("=== AudioProbe v41 EXIF count check ===")
+        guard let entry = ExifData.variants.first(where: { $0.0 == "z256" }),
+              let base = Data(base64Encoded: entry.1) else { return }
+        guard let r = base.range(of: Data([0x45, 0x78, 0x69, 0x66, 0, 0])) else { return }
+        let tiff = r.upperBound
+        let countOff = tiff + 32
+        let dataOff = tiff + 44
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("ec.jpg")
+        for c in [8, 24, 64] {
+            var d = base
+            let L = 60 + 8 * c
+            d[countOff] = UInt8(L & 0xFF)
+            d[countOff + 1] = UInt8((L >> 8) & 0xFF)
+            d[countOff + 2] = 0
+            d[countOff + 3] = 0
+            d[countOff + 4] = UInt8(dataOff & 0xFF)
+            d[countOff + 5] = UInt8((dataOff >> 8) & 0xFF)
+            d[countOff + 6] = 0
+            d[countOff + 7] = 0
+            d[dataOff + 0x3A] = UInt8(c & 0xFF)
+            d[dataOff + 0x3B] = UInt8((c >> 8) & 0xFF)
+            try? d.write(to: url)
+            if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+               let md = CGImageSourceCopyMetadataAtIndex(src, 0, nil),
+               let tags = CGImageMetadataCopyTags(md) as? [CGImageMetadataTag],
+               let t = tags.first {
+                let val = CGImageMetadataTagCopyValue(t)
+                var line = "c=\(c) L=\(L)"
+                if let arr = val as? [Any] {
+                    line += " arrcount=\(arr.count)"
+                    if arr.count > 8 {
+                        let tail = arr.suffix(4).map { String(describing: $0).prefix(60) }
+                        line += " tail=\(tail)"
+                    }
+                } else {
+                    line += " valtype=\(type(of: val))"
+                }
+                log(line)
+            } else {
+                log("c=\(c) no tag")
+            }
+        }
+        log("=== AudioProbe v41 done ===")
+    }
 }
